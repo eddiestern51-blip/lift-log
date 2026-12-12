@@ -33,6 +33,7 @@ Each entry names a `type`, and the type is what wires up the wheel pickers:
 | --- | --- |
 | `reps_weight` | Reps, Weight (lb) |
 | `reps_height` | Reps, Height (in) |
+| `reps_angle_bw` | Reps, Angle (0–60° in 5s), % BW (100–150 in 10s) — Nordic Curls |
 | `count` / `count_bw` | Count, (+ % BW) |
 | `time` / `time_bw` | Min, Sec, (+ % BW) |
 | `mins` / `secs` / `secs_bw` | single duration wheel, (+ % BW) |
