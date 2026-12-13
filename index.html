@@ -661,7 +661,7 @@
 
 <main>
   <h1 id="dayTitle">Workout</h1>
-  <div class="build-tag">v38</div>
+  <div class="build-tag">v39</div>
 
   <div class="shots-wrap">
     <div class="shots-title">Screenshots</div>
@@ -1572,13 +1572,23 @@
   // summary ("SAT, AUG 1" under "Week of …, 2026"), plus anything typed around
   // them in a text thread. It only ever adds: see applyImport().
   var MONTHS = ["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"];
+  // Week-summary day header on its own line: "FRI, OCT 30" (or what's left of it
+  // after a copy chops the start, like "RI, OCT 30").
+  var DAY_HEADER_RE = /^(?:[A-Z]{1,3},?\s*)?(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\s+(\d{1,2})$/;
   var DATE_RE = /\b(?:sun|mon|tue|wed|thu|fri|sat)[a-z]*\.?,?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:(?:st|nd|rd|th))?(?:,?\s+(\d{4}))?/i;
 
   var IMPORT_ALIASES = {
     "Mobo Board Balance": "Mobo Board",
     "Yoga/Mobility": "Yoga",
     "AM Run": "Run",
-    "PM Run": "Run"
+    "PM Run": "Run",
+    "Ring Push Ups": "Rings Push Ups",
+    "Ring Pull Ups": "Rings Pull Ups",
+    "Rings Dips": "Ring Dips",
+    "Pull over": "Pullovers",
+    "Pull overs": "Pullovers",
+    "Pullover": "Pullovers",
+    "Barbell row": "Barbell Rows"
   };
 
   function exerciseLookup() {
@@ -1660,6 +1670,7 @@
     var lookup = exerciseLookup();
     // Messages copied out of a thread can run together on one line.
     text = text.replace(/([^\n])((?:Today['’]s )?Workout\s*[—–-])/g, "$1\n$2");
+    text = text.replace(/([a-z0-9])([A-Z]{1,3},\s*(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\s+\d{1,2}[ \t]*(?:\n|$))/g, "$1\n$2");
     var lines = text.split(/\r?\n/);
     var days = {};      // date -> { exName -> sets }
     var order = [];
@@ -1677,6 +1688,21 @@
         var ms = line.toLowerCase().match(/(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/g);
         weekEndMonth = ms ? MONTHS.indexOf(ms[ms.length - 1]) : null;
         return;
+      }
+      var dh = DAY_HEADER_RE.exec(line);
+      if (dh) {
+        var hm = MONTHS.indexOf(dh[1].toLowerCase());
+        var hy = year;
+        if (weekEndMonth !== null && hm - weekEndMonth > 6) hy -= 1;
+        date = hy + "-" + pad(hm + 1) + "-" + pad(Number(dh[2]));
+        if (!days[date]) { days[date] = {}; order.push(date); }
+        return;
+      }
+      // "Pull over 10x25, 10x25" typed without the colon: accept it when the
+      // words before the first number are an exercise the app knows.
+      if (line.indexOf(":") === -1) {
+        var nc = /^([A-Za-z][A-Za-z' \/&-]*?)\s+(\d.*)$/.exec(line);
+        if (nc && lookup[nc[1].toLowerCase()]) line = nc[1] + ": " + nc[2];
       }
       var colon = line.indexOf(":");
       var dm = DATE_RE.exec(line);
