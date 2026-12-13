@@ -657,7 +657,7 @@
 
 <main>
   <h1 id="dayTitle">Workout</h1>
-  <div class="build-tag">v36</div>
+  <div class="build-tag">v37</div>
 
   <div class="shots-wrap">
     <div class="shots-title">Screenshots</div>
@@ -1551,6 +1551,13 @@
   var MONTHS = ["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"];
   var DATE_RE = /\b(?:sun|mon|tue|wed|thu|fri|sat)[a-z]*\.?,?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:(?:st|nd|rd|th))?(?:,?\s+(\d{4}))?/i;
 
+  var IMPORT_ALIASES = {
+    "Mobo Board Balance": "Mobo Board",
+    "Yoga/Mobility": "Yoga",
+    "AM Run": "Run",
+    "PM Run": "Run"
+  };
+
   function exerciseLookup() {
     var map = {};
     Object.keys(EXERCISES).forEach(function (cat) {
@@ -1559,6 +1566,11 @@
     Object.keys(RENAMES).forEach(function (oldName) {
       var ex = map[RENAMES[oldName].toLowerCase()];
       if (ex) map[oldName.toLowerCase()] = ex;
+    });
+    // Names typed by hand into texts, never stored, so they live here, not in RENAMES.
+    Object.keys(IMPORT_ALIASES).forEach(function (alias) {
+      var ex = map[IMPORT_ALIASES[alias].toLowerCase()];
+      if (ex) map[alias.toLowerCase()] = ex;
     });
     return map;
   }
