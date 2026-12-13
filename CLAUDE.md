@@ -78,6 +78,14 @@ already has sets on a date is skipped, so re-pasting is harmless. Old names go
 through `RENAMES`. If `formatSetCompact` changes for a type, update `parseOneSet`
 too, or old texts stop importing.
 
+## Export / restore (History → Export, Import → Restore)
+
+Export writes every record to `lift-log-backup-YYYY-MM-DD.json`
+(`{ app: "lift-log", version: 1, workouts: [...] }`), with photo Blobs as data
+URLs. The file is built when the Export panel opens, so the Save tap can call
+`navigator.share` with no await (see the share-sheet note below). Restore uses the
+same additive rule as the text import and maps old names through `RENAMES`.
+
 ## Things that have already bitten
 
 - **The HTTP cache.** Pages serves HTML and `sw.js` with `max-age=600`, so a new

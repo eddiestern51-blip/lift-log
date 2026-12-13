@@ -417,6 +417,10 @@
   .import-day .ex { font-size: 13px; margin-top: 4px; }
   .import-day .ex.skip { color: var(--muted); }
   .import-note { font-size: 13px; color: var(--muted); margin-bottom: 10px; }
+  .history-header .close-btn { padding: 10px 12px; }
+  .history-header > div { display: flex; gap: 6px; }
+  .backup-btn { width: 100%; margin-bottom: 10px; }
+  .import-section { margin: 22px 0 8px; font-weight: 700; font-size: 15px; }
   .history-header {
     display: flex;
     justify-content: space-between;
@@ -657,7 +661,7 @@
 
 <main>
   <h1 id="dayTitle">Workout</h1>
-  <div class="build-tag">v37</div>
+  <div class="build-tag">v38</div>
 
   <div class="shots-wrap">
     <div class="shots-title">Screenshots</div>
@@ -705,6 +709,7 @@
   <div class="history-header">
     <h1 style="margin:0;">History</h1>
     <div>
+      <button class="close-btn" id="openExport">Export</button>
       <button class="close-btn" id="openImport">Import</button>
       <button class="close-btn" id="closeHistory">Close</button>
     </div>
@@ -726,6 +731,24 @@
     <button class="go-btn" id="importSave" disabled>Add to History</button>
   </div>
   <div id="importResult"></div>
+
+  <div class="import-section">Restore a backup file</div>
+  <div class="import-note">Pick a file saved with Export. Same rule: it only adds what isn't already here.</div>
+  <input type="file" id="restoreFile" style="display:none;">
+  <button class="go-btn backup-btn" id="restoreBtn">Choose Backup File</button>
+  <div id="restoreResult"></div>
+</div>
+
+<div class="history-panel" id="exportPanel">
+  <div class="history-header">
+    <h1 style="margin:0;">Export</h1>
+    <button class="close-btn" id="closeExport">Close</button>
+  </div>
+  <div class="import-note">Your workouts are stored only in this app on this phone.
+    Save a backup to Files or send it to yourself, so a copy lives somewhere else.
+    Restore it any time from History → Import.</div>
+  <div class="import-note" id="exportInfo">Getting your workouts ready…</div>
+  <button class="go-btn backup-btn" id="exportSave" disabled>Save Backup</button>
 </div>
 
 <div class="sheet-backdrop" id="sheetBackdrop"></div>
@@ -1772,6 +1795,116 @@
     });
   }
 
+  // ---- Export / restore a full backup file ----
+  // Photos are Blobs in IndexedDB; JSON can't hold those, so they travel as data URLs.
+  var exportFile = null;
+
+  function blobToDataURL(blob) {
+    return new Promise(function (resolve, reject) {
+      var fr = new FileReader();
+      fr.onload = function () { resolve(fr.result); };
+      fr.onerror = function () { reject(fr.error); };
+      fr.readAsDataURL(blob);
+    });
+  }
+
+  function dataURLToBlob(url) {
+    var m = /^data:([^;,]*)(;base64)?,(.*)$/.exec(url || "");
+    if (!m) return null;
+    var raw = m[2] ? atob(m[3]) : decodeURIComponent(m[3]);
+    var bytes = new Uint8Array(raw.length);
+    for (var i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    return new Blob([bytes], { type: m[1] || "application/octet-stream" });
+  }
+
+  // Runs when the Export panel opens, so the Save tap itself can share with no
+  // await in between (iOS only opens the share sheet straight from a tap).
+  function prepareExport() {
+    exportFile = null;
+    var info = document.getElementById("exportInfo");
+    var btn = document.getElementById("exportSave");
+    btn.disabled = true;
+    info.textContent = "Getting your workouts ready…";
+    return getAllWorkouts().then(function (all) {
+      all.sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+      var photos = 0, sets = 0;
+      return Promise.all(all.map(function (rec) {
+        Object.keys(rec.exercises || {}).forEach(function (k) { sets += rec.exercises[k].length; });
+        return Promise.all((rec.screenshots || []).map(function (shot) {
+          photos++;
+          return blobToDataURL(shot.blob).then(function (data) { return { name: shot.name, data: data }; });
+        })).then(function (shots) {
+          return { date: rec.date, exercises: rec.exercises || {}, screenshots: shots };
+        });
+      })).then(function (records) {
+        var json = JSON.stringify({ app: "lift-log", version: 1, exported: new Date().toISOString(), workouts: records });
+        var name = "lift-log-backup-" + todayStr() + ".json";
+        exportFile = new File([json], name, { type: "application/json" });
+        info.textContent = records.length + " days, " + sets + " sets" +
+          (photos ? ", " + photos + " photo" + (photos === 1 ? "" : "s") : "") + " — " + name;
+        btn.disabled = !records.length;
+        if (!records.length) info.textContent = "No workouts to back up yet.";
+      });
+    }).catch(function (err) {
+      console.error("Export failed", err);
+      info.textContent = "Couldn't build the backup.";
+    });
+  }
+
+  function saveExport() {
+    if (!exportFile) return;
+    if (navigator.canShare && navigator.canShare({ files: [exportFile] })) {
+      navigator.share({ files: [exportFile], title: exportFile.name }).catch(function () {});
+      return;
+    }
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(exportFile);
+    a.download = exportFile.name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 10000);
+  }
+
+  // Additive, like the text import: a day that's missing is added whole; on a day
+  // that exists, only exercises with no sets yet and photos not already there.
+  function restoreBackup(text) {
+    var data = JSON.parse(text);
+    if (!data || data.app !== "lift-log" || !Array.isArray(data.workouts)) throw new Error("Not a Lift Log backup");
+    var added = 0, touched = 0;
+    return data.workouts.reduce(function (chain, w) {
+      return chain.then(function () {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(w.date || "")) return;
+        return getWorkout(w.date).then(function (rec) {
+          var isNew = !rec;
+          rec = rec || emptyRecord(w.date);
+          if (!rec.exercises) rec.exercises = {};
+          if (!rec.screenshots) rec.screenshots = [];
+          var changed = false;
+          Object.keys(w.exercises || {}).forEach(function (name) {
+            var target = RENAMES[name] || name;
+            var sets = w.exercises[name];
+            if (!sets || !sets.length) return;
+            if (rec.exercises[target] && rec.exercises[target].length) return;
+            rec.exercises[target] = sets;
+            changed = true;
+          });
+          var have = {};
+          rec.screenshots.forEach(function (s) { have[s.name] = 1; });
+          (w.screenshots || []).forEach(function (s) {
+            if (have[s.name]) return;
+            var blob = dataURLToBlob(s.data);
+            if (!blob) return;
+            rec.screenshots.push({ blob: blob, name: s.name });
+            changed = true;
+          });
+          if (!changed) return;
+          if (isNew) added++; else touched++;
+          return putWorkout(rec);
+        });
+      });
+    }, Promise.resolve()).then(function () { return { added: added, touched: touched }; });
+  }
+
   function renderHistory() {
     getAllWorkouts().then(function (all) {
       all.sort(function (a, b) { return a.date < b.date ? 1 : -1; });
@@ -2026,6 +2159,33 @@
   });
   document.getElementById("closeHistory").addEventListener("click", function () {
     document.getElementById("historyPanel").classList.remove("open");
+  });
+  document.getElementById("openExport").addEventListener("click", function () {
+    document.getElementById("exportPanel").classList.add("open");
+    prepareExport();
+  });
+  document.getElementById("closeExport").addEventListener("click", function () {
+    document.getElementById("exportPanel").classList.remove("open");
+  });
+  document.getElementById("exportSave").addEventListener("click", saveExport);
+  document.getElementById("restoreBtn").addEventListener("click", function () {
+    document.getElementById("restoreFile").click();
+  });
+  document.getElementById("restoreFile").addEventListener("change", function (e) {
+    var file = (e.target.files || [])[0];
+    e.target.value = "";
+    if (!file) return;
+    var out = document.getElementById("restoreResult");
+    out.innerHTML = '<div class="import-note">Restoring\u2026</div>';
+    file.text().then(restoreBackup).then(function (res) {
+      out.innerHTML = '<div class="import-note">' + (res.added || res.touched
+        ? "Added " + res.added + " day(s)" + (res.touched ? ", filled in " + res.touched + " more" : "") + "."
+        : "Everything in that backup is already here.") + '</div>';
+      if (res.added || res.touched) { showToast(); loadDate(current ? current.date : todayStr()); }
+    }).catch(function (err) {
+      console.error("Restore failed", err);
+      out.innerHTML = '<div class="import-note">That file isn\u2019t a Lift Log backup \u2014 nothing was changed.</div>';
+    });
   });
   document.getElementById("openImport").addEventListener("click", function () {
     document.getElementById("importPanel").classList.add("open");
