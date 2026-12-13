@@ -70,6 +70,14 @@ keychain):
 git -c 'credential.https://github.com.helper=osxkeychain' push origin main
 ```
 
+## Import (History → Import)
+
+`parseImport()` turns pasted day/week summary text (as shared from the app, with
+chat prose around it) back into records. It is additive only: an exercise that
+already has sets on a date is skipped, so re-pasting is harmless. Old names go
+through `RENAMES`. If `formatSetCompact` changes for a type, update `parseOneSet`
+too, or old texts stop importing.
+
 ## Things that have already bitten
 
 - **The HTTP cache.** Pages serves HTML and `sw.js` with `max-age=600`, so a new
