@@ -661,7 +661,7 @@
 
 <main>
   <h1 id="dayTitle">Workout</h1>
-  <div class="build-tag">v39</div>
+  <div class="build-tag">v40</div>
 
   <div class="shots-wrap">
     <div class="shots-title">Screenshots</div>
@@ -816,6 +816,8 @@
       { name: "Ring Triceps", type: "count" },
       { name: "Back Hyper/Roman Chair", type: "count_bw" },
       { name: "Nordic Curls", type: "reps_angle_bw" },
+      { name: "Pistol Squats (Assisted)", type: "count" },
+      { name: "Pistol Squats (Unassisted)", type: "count" },
       { name: "Helicopters", type: "reps_secs30" },
       { name: "Plank Hold", type: "time_bw" },
       { name: "Wall Sit", type: "time_bw" },
@@ -1701,7 +1703,7 @@
       // "Pull over 10x25, 10x25" typed without the colon: accept it when the
       // words before the first number are an exercise the app knows.
       if (line.indexOf(":") === -1) {
-        var nc = /^([A-Za-z][A-Za-z' \/&-]*?)\s+(\d.*)$/.exec(line);
+        var nc = /^([A-Za-z][A-Za-z'’ \/&()-]*?)\s+(\d.*)$/.exec(line);
         if (nc && lookup[nc[1].toLowerCase()]) line = nc[1] + ": " + nc[2];
       }
       var colon = line.indexOf(":");
